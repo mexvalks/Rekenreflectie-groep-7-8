@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reken reflectie</title>
+    <!-- Tailwind CSS voor een moderne, frisse look -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom scrollbar voor de chat */
+        #chat-window::-webkit-scrollbar {
+            width: 8px;
+        }
+        #chat-window::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+            border-radius: 4px;
+        }
+        #chat-window::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        #chat-window::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+        
+        /* Animatie voor inkomende berichten */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .message-anim {
+            animation: fadeIn 0.3s ease-out forwards;
+        }
+
+        /* Typing indicator bolletjes */
+        .typing-dot {
+            animation: typing 1.4s infinite ease-in-out both;
+        }
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes typing {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 h-screen flex flex-col font-sans text-slate-800">
+
+    <!-- Toast Notificatie (voor Kopiëren) -->
+    <div id="toast" class="fixed top-5 left-1/2 transform -translate-x-1/2 bg-emerald-600 text-white px-6 py-3 rounded-full shadow-lg font-medium opacity-0 transition-opacity duration-300 pointer-events-none z-50">
+        Gekopieerd naar klembord!
+    </div>
+
+    <!-- Hoofdcontainer -->
+    <main class="flex-1 w-full max-w-3xl mx-auto md:p-4 flex flex-col h-full">
+        <!-- Chat App Kaart -->
+        <div class="bg-white md:rounded-2xl shadow-xl flex flex-col h-full overflow-hidden border border-slate-100">
+            
+            <!-- Header -->
+            <header class="bg-indigo-600 text-white p-4 flex items-center justify-between shadow-md z-10">
+                <div class="flex items-center gap-3">
+                    <div class="bg-white text-indigo-600 w-10 h-10 rounded-full flex items-center justify-center font-black text-2xl shadow-inner border border-indigo-200">
+                        R
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-bold">Reken reflectie</h1>
+                        <p class="text-indigo-200 text-xs">Jouw persoonlijke rekencoach</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <!-- Afronden Knop -->
+                    <button id="btn-finish" onclick="finishChat()" class="hidden bg-emerald-500 hover:bg-emerald-400 text-white text-sm font-semibold py-2 px-4 rounded-xl transition shadow">
+                        Afronden 🏁
+                    </button>
+                    <!-- Reset Knop -->
+                    <button onclick="resetChat()" class="bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-semibold py-2 px-3 rounded-xl transition shadow flex items-center gap-1" title="Begin opnieuw">
+                        Reset 🔄
+                    </button>
+                </div>
+            </header>
+
+            <!-- Chat Venster -->
+            <div id="chat-window" class="flex-1 overflow-y-auto p-4 md:p-6 flex flex-col gap-4 bg-slate-50/50">
+                <!-- Chatberichten komen hier -->
+            </div>
+
+            <!-- Invoerveld (Onderaan) -->
+            <div class="p-3 md:p-4 bg-white border-t border-slate-200">
+                <form id="chat-form" onsubmit="handleSubmit(event)" class="flex gap-2">
+                    <input 
+                        type="text" 
+                        id="chat-input" 
+                        class="flex-1 bg-slate-100 focus:bg-white border border-slate-300 focus:border-indigo-500 rounded-xl px-4 py-3 outline-none transition text-base disabled:bg-slate-200 disabled:cursor-not-allowed disabled:text-slate-400"
+                        placeholder="Typ hier je antwoord..."
+                        autocomplete="off"
+                    >
+                    <button 
+                        type="submit" 
+                        id="btn-send"
+                        class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-6 py-3 font-semibold transition shadow-md flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        <span>Stuur</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                        </svg>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // --- Rekendoelen Databases ---
+        const rekenDoelenGroep7 = {
+            "6-1": "getallen tot in de miljarden (vervolg)",
+            "6-2": "gemiddelde berekenen met hoofdrekenen en met de rekenmachine",
+            "6-3": "rekenen met verhoudingen, in allerlei situaties en met vreemde valuta",
+            "6-4": "sommen als 3 × 2/3 en 3 × 4 2/3, benoemd en onbenoemd",
+            "6-5": "oppervlakte berekenen van figuren en referentiematen noemen bij are en hectare",
+            "7-1": "bewerkingen met hele getallen en kommagetallen uitrekenen met de rekenmachine",
+            "7-2": "contextproblemen oplossen",
+            "7-3": "vermenigvuldigen en delen met benoemde en onbenoemde kommagetallen",
+            "7-4": "rekenen met procenten in groei- en afname situaties",
+            "7-5": "staaf-, beeld- en cirkeldiagrammen",
+            "8-1": "5819 : 23 (zonder rest) en 5825 : 23 (met rest) kolomsgewijs delen in max. 3 stappen",
+            "8-2": "hoofdrekenend vermenigvuldigen en delen met benoemde en onbenoemde kommagetallen",
+            "8-3": "breuken omzetten in kommagetallen en omgekeerd",
+            "8-4": "percentages uitrekenen via 1% en met een breuk",
+            "8-5": "inhoud berekenen met dm3, cm3, m3 en liter",
+            "9-1": "samengestelde bewerkingen schattend uitrekenen in een context",
+            "9-2": "2,9 × 8,1 en 24 × 0,67 uitrekenen en de komma plaatsen door eerst te schatten",
+            "9-3": "maten voor gewicht gebruiken bij herleidingen en dit toepassen in verhoudingsopgaven prijs/gewicht",
+            "9-4": "lijndiagrammen",
+            "9-5": "standpunten a.d.h.v. plattegronden beredeneren en richting aanduidingen hanteren"
+        };
+
+        const rekenDoelenGroep8 = {
+            "5-1": "herkennen wanneer een getal deelbaar is door 2, 10, 5 of 4 en door 8, 3 en 9",
+            "5-2": "rekenen met breuken, procenten en verhoudingen bij verschillende aanbiedingen",
+            "5-3": "complexe context problemen over procenten, verhoudingen, breuken en kommagetallen oplossen",
+            "5-4": "rekenen met samengestelde grootheden en dat gebruiken om hoeveelheden verhoudingsgewijs te vergelijken",
+            "5-5": "gegevens aflezen uit diagrammen, ermee rekenen, trends herkennen en verbanden leggen tussen diagrammen",
+            "6-1": "rekenen met verhoudingen",
+            "6-2": "ongelijknamige breuken optellen, aftrekken en vermenigvuldigen",
+            "6-3": "kritisch leren kijken naar getallen en grafieken uit het nieuws",
+            "6-4": "het verwerken van enquêtegegevens in grafieken",
+            "6-5": "rekenen met een schaallijn en met de schaalnotatie 1 : xx en de omtrek en oppervlakte berekenen van rechthoekige figuren",
+            "7-1": "betekenis geven aan getallen tot in de miljarden",
+            "7-2": "het gemiddelde berekenen met hoofdrekenen en met de rekenmachine",
+            "7-3": "negatieve getallen en Romeinse cijfers",
+            "7-4": "uitrekenen van kwadranten en worteltrekken en de notatie van machten",
+            "7-5": "het berekenen van de inhoud van balkvormige figuren met de inhoudsmaten dm3, cm3, m3 en liter",
+            "8-1": "hoofdrekenen (+, -, × en :) met eenvoudige benoemde en onbenoemde kommagetallen",
+            "8-2": "de regels kennen voor de volgorde van de bewerkingen",
+            "8-3": "staartdelen met sommen als 5819 : 23",
+            "8-4": "ontbinden in priemgetallen",
+            "8-5": "de oppervlakte van figuren berekenen die te verdelen in rechthoeken en driehoeken",
+            "9-1": "gegevens aflezen uit diagrammen, ermee rekenen, trends herkennen en verbanden leggen tussen diagrammen",
+            "9-2": "rekenen met gegevens in lijndiagrammen",
+            "9-3": "herkennen, uitleggen en voortzetten van patronen",
+            "9-4": "handig tellen van alle mogelijke combinaties waarbij de volgorde wel/niet belangrijk is",
+            "9-5": "de omtrek en oppervlakte van een cirkel berekenen"
+        };
+
+        // --- State Management ---
+        const STATES = {
+            KIES_GROEP: 0,
+            ASK_DOEL: 1,
+            CONFIRM_DOEL: 2,
+            Q_DOEL_DUIDELIJK: 3,
+            Q_DOEL_DUIDELIJK_OPEN: 4,
+            Q_STRATEGIE: 5,
+            Q_STRATEGIE_OPEN: 6,
+            Q_SOMMEN_MAKEN: 7,
+            Q_SOMMEN_MAKEN_OPEN: 8,
+            Q_HULP_VRAGEN: 9,
+            Q_HULP_VRAGEN_OPEN: 10,
+            Q_ZONE_AFSPRAKEN: 11,
+            Q_ZONE_AFSPRAKEN_OPEN: 12,
+            Q_RESULTAAT: 13,
+            Q_RESULTAAT_OPEN: 14,
+            Q_VOLGENDE_KEER: 15,
+            Q_VOLGENDE_KEER_OPEN: 16,
+            FINISHED: 17
+        };
+
+        let currentState = STATES.KIES_GROEP;
+        
+        // Opslag voor de reflectiegegevens
+        let reflectieData = {
+            groep: "",
+            blokDoel: "",
+            doelDuidelijk: "",
+            doelDuidelijkOpen: "",
+            strategie: "",
+            strategieOpen: "",
+            sommenMaken: "",
+            sommenMakenOpen: "",
+            hulpVragen: "",
+            hulpVragenOpen: "",
+            zoneAfspraken: "",
+            zoneAfsprakenOpen: "",
+            resultaat: "",
+            resultaatOpen: "",
+            volgendeKeer: "",
+            volgendeKeerOpen: ""
+        };
+
+        // DOM Elementen
+        const chatWindow = document.getElementById('chat-window');
+        const chatInput = document.getElementById('chat-input');
+        const chatForm = document.getElementById('chat-form');
+        const btnFinish = document.getElementById('btn-finish');
+        const toast = document.getElementById('toast');
+
+        // Woordenlijsten voor flexibele bevestiging
+        const affirmativeWords = ['ja', 'klopt', 'zeker', 'inderdaad', 'yes', 'jep', 'precies', 'goed', 'juist', 'yep'];
+        const negativeWords = ['nee', 'niet', 'fout', 'nope', 'verkeerd', 'geen'];
+
+        function isAffirmative(text) {
+            return affirmativeWords.some(word => text.toLowerCase().includes(word));
+        }
+
+        function isNegative(text) {
+            return negativeWords.some(word => text.toLowerCase().includes(word));
+        }
+
+        // Helper voor variërende bot reacties op smileys
+        function getReaction(val) {
+            const reactions1 = [
+                "Fijn dat je eerlijk bent. Oefening baart kunst! 🌱", 
+                "Dat kan gebeuren, daar leer je juist van! 💪", 
+                "Goed om te weten, de volgende keer gaat het vast beter! ✨"
+            ];
+            const reactions2 = [
+                "Mooi, je bent goed op weg! 🚀", 
+                "Dat is al best netjes! 👍", 
+                "Goed bezig, je gaat vooruit! 📈"
+            ];
+            const reactions3 = [
+                "Super! Dat klinkt heel goed! ⭐", 
+                "Fantastisch! 🎉", 
+                "Heel knap, ga zo door! 🏆"
+            ];
+            
+            let arr;
+            if (val === 1) arr = reactions1;
+            else if (val === 2) arr = reactions2;
+            else arr = reactions3;
+            
+            return arr[Math.floor(Math.random() * arr.length)];
+        }
+
+        // Vertaal getal naar data-string
+        function getSmileyText(val) {
+            if (val === 1) return "1 smiley (Kan beter)";
+            if (val === 2) return "2 smileys (Het gaat steeds beter)";
+            if (val === 3) return "3 smileys (Het gaat goed)";
+            return "Onbekend";
+        }
+
+        // --- Start de applicatie ---
+        window.onload = () => {
+            resetChat();
+        };
+
+        function resetChat() {
+            currentState = STATES.KIES_GROEP;
+            
+            reflectieData = {
+                groep: "", blokDoel: "", doelDuidelijk: "", doelDuidelijkOpen: "", 
+                strategie: "", strategieOpen: "", sommenMaken: "", sommenMakenOpen: "", 
+                hulpVragen: "", hulpVragenOpen: "", zoneAfspraken: "", zoneAfsprakenOpen: "", 
+                resultaat: "", resultaatOpen: "", volgendeKeer: "", volgendeKeerOpen: ""
+            };
+
+            chatWindow.innerHTML = '';
+            chatInput.disabled = false;
+            chatInput.value = '';
+            chatInput.placeholder = "Typ hier je antwoord...";
+            const btnSend = document.getElementById('btn-send');
+            btnSend.disabled = false;
+            btnSend.classList.remove('opacity-50');
+            btnFinish.classList.add('hidden');
+
+            setTimeout(() => {
+                addBotMessage("Hoi! Goed gewerkt tijdens de rekenles vandaag. Laten we even terugkijken om te zien wat goed ging en wat nog beter kan. 😊<br><br>Zit je in groep 7 of in groep 8?");
+            }, 500);
+        }
+
+        function handleSubmit(e) {
+            e.preventDefault();
+            const text = chatInput.value.trim();
+            if (!text) return;
+
+            addUserMessage(text);
+            chatInput.value = '';
+            
+            showTyping();
+            setTimeout(() => {
+                removeTyping();
+                processUserInput(text);
+            }, 800 + Math.random() * 500); 
+        }
+
+        function processUserInput(text) {
+            const val = parseInt(text);
+
+            switch (currentState) {
+                case STATES.KIES_GROEP:
+                    if (text.includes("7")) {
+                        reflectieData.groep = "7";
+                        addBotMessage("Oké, groep 7! Aan welk blok en welk doel heb je vandaag gewerkt? (Bijvoorbeeld: 'blok 6 doel 2')");
+                        currentState = STATES.ASK_DOEL;
+                    } else if (text.includes("8")) {
+                        reflectieData.groep = "8";
+                        addBotMessage("Oké, groep 8! Aan welk blok en welk doel heb je vandaag gewerkt? (Bijvoorbeeld: 'blok 5 doel 2')");
+                        currentState = STATES.ASK_DOEL;
+                    } else {
+                        addBotMessage("Ik begreep het niet helemaal. Typ even '7' als je in groep 7 zit, of '8' als je in groep 8 zit.");
+                    }
+                    break;
+
+                case STATES.ASK_DOEL:
+                    const match = text.match(/blok\s*(\d+).*?doel\s*(\d+)/i);
+                    if (match) {
+                        const key = `${match[1]}-${match[2]}`;
+                        const actieveDoelen = reflectieData.groep === "7" ? rekenDoelenGroep7 : rekenDoelenGroep8;
+                        if (actieveDoelen[key]) {
+                            const doelTekst = `Blok ${match[1]} doel ${match[2]}: ${actieveDoelen[key]}`;
+                            reflectieData.blokDoel = doelTekst;
+                            addBotMessage(`Oké, je hebt gewerkt aan: ${doelTekst}. <br><br>Klopt dat?`);
+                            currentState = STATES.CONFIRM_DOEL;
+                        } else {
+                            addBotMessage(`Hmm, ik ken blok ${match[1]} doel ${match[2]} helaas niet in de doelen van groep ${reflectieData.groep}. Kun je nog een keer invullen aan welk blok en doel je hebt gewerkt?`);
+                        }
+                    } else {
+                        addBotMessage("Ik zag niet duidelijk aan welk blok en doel je hebt gewerkt. Kun je het nog een keer invullen? (Bijvoorbeeld: 'blok 5 doel 2')");
+                    }
+                    break;
+
+                case STATES.CONFIRM_DOEL:
+                    if (isAffirmative(text) && !isNegative(text)) {
+                        addBotMessage("Top! Laten we even terugkijken naar het begin.<br><br>Was het doel duidelijk voor je vóórdat je begon met de opdrachten? <br><br><span class='text-sm text-indigo-600 font-semibold'>Kies hieronder het aantal smileys dat bij jou past.</span>");
+                        currentState = STATES.Q_DOEL_DUIDELIJK;
+                        setTimeout(() => showSmileyInput(), 500);
+                    } else if (isNegative(text)) {
+                        addBotMessage("Oh, sorry! Typ nog een keer aan welk blok en doel je hebt gewerkt.");
+                        currentState = STATES.ASK_DOEL;
+                    } else {
+                        addBotMessage("Ik begreep je antwoord niet helemaal. Klopt het blok en het doel wel of niet?");
+                    }
+                    break;
+
+                case STATES.Q_DOEL_DUIDELIJK:
+                    reflectieData.doelDuidelijk = getSmileyText(val);
+                    let qDoel = "";
+                    if (val === 1) qDoel = "Wat vond je precies onduidelijk aan het doel?";
+                    else if (val === 2) qDoel = "Welk stukje van het doel begreep je al wel, en wat was nog een beetje puzzelen?";
+                    else qDoel = "Wat hielp jou om het doel vooraf al zo goed te begrijpen?";
+                    
+                    addBotMessage(`${getReaction(val)}<br><br>${qDoel}`);
+                    currentState = STATES.Q_DOEL_DUIDELIJK_OPEN;
+                    break;
+
+                case STATES.Q_DOEL_DUIDELIJK_OPEN:
+                    reflectieData.doelDuidelijkOpen = text;
+                    addBotMessage(`Helder.<br><br>Hoe goed lukte het je om vooraf een handige strategie of aanpak te bedenken voor deze sommen?<br><br><span class='text-sm text-indigo-600 font-semibold'>Kies hieronder het aantal smileys.</span>`);
+                    currentState = STATES.Q_STRATEGIE;
+                    setTimeout(() => showSmileyInput(), 500);
+                    break;
+
+                case STATES.Q_STRATEGIE:
+                    reflectieData.strategie = getSmileyText(val);
+                    let qStrat = "";
+                    if (val === 1) qStrat = "Waarom was het lastig om een strategie te bedenken?";
+                    else if (val === 2) qStrat = "Welke strategie had je bedacht, en werkte die een beetje?";
+                    else qStrat = "Welke strategie of aanpak werkte voor jou vandaag zo goed?";
+                    
+                    addBotMessage(`${getReaction(val)}<br><br>${qStrat}`);
+                    currentState = STATES.Q_STRATEGIE_OPEN;
+                    break;
+
+                case STATES.Q_STRATEGIE_OPEN:
+                    reflectieData.strategieOpen = text;
+                    addBotMessage(`Goeie toevoeging.<br><br>Hoe soepel ging het maken van de sommen uiteindelijk?`);
+                    currentState = STATES.Q_SOMMEN_MAKEN;
+                    setTimeout(() => showSmileyInput(), 500);
+                    break;
+
+                case STATES.Q_SOMMEN_MAKEN:
+                    reflectieData.sommenMaken = getSmileyText(val);
+                    let qSommen = "";
+                    if (val === 1) qSommen = "Bij welke sommen liep je vast en hoe kwam dat denk je?";
+                    else if (val === 2) qSommen = "Welke sommen gingen al goed, en waar moest je nog goed over nadenken?";
+                    else qSommen = "Wat maakte dat je zo lekker door de sommen heen ging?";
+                    
+                    addBotMessage(`${getReaction(val)}<br><br>${qSommen}`);
+                    currentState = STATES.Q_SOMMEN_MAKEN_OPEN;
+                    break;
+
+                case STATES.Q_SOMMEN_MAKEN_OPEN:
+                    reflectieData.sommenMakenOpen = text;
+                    addBotMessage(`Dankjewel voor het delen.<br><br>Als je het even niet wist of vastliep, hoe goed lukte het toen om jezelf te redden of op tijd hulp te vragen?`);
+                    currentState = STATES.Q_HULP_VRAGEN;
+                    setTimeout(() => showSmileyInput(), 500);
+                    break;
+
+                case STATES.Q_HULP_VRAGEN:
+                    reflectieData.hulpVragen = getSmileyText(val);
+                    let qHulp = "";
+                    if (val === 1) qHulp = "Waarom vond je het lastig om jezelf te redden of om hulp te vragen?";
+                    else if (val === 2) qHulp = "Aan wie heb je hulp gevraagd, of hoe heb je jezelf uiteindelijk gered?";
+                    else qHulp = "Wat is jouw geheime tip om jezelf zo goed te redden tijdens de les?";
+                    
+                    addBotMessage(`${getReaction(val)}<br><br>${qHulp}`);
+                    currentState = STATES.Q_HULP_VRAGEN_OPEN;
+                    break;
+
+                case STATES.Q_HULP_VRAGEN_OPEN:
+                    reflectieData.hulpVragenOpen = text;
+                    addBotMessage(`Mooi om te horen.<br><br>Hoe goed heb jij je vandaag gehouden aan de afspraken (succescriteria) van jouw werk-zone?`);
+                    currentState = STATES.Q_ZONE_AFSPRAKEN;
+                    setTimeout(() => showSmileyInput(), 500);
+                    break;
+
+                case STATES.Q_ZONE_AFSPRAKEN:
+                    reflectieData.zoneAfspraken = getSmileyText(val);
+                    let qZone = "";
+                    if (val === 1) qZone = "Welke afspraak van de zone was vandaag het moeilijkst om je aan te houden?";
+                    else if (val === 2) qZone = "Welke afspraak ging goed, en welke ging stiekem soms nog een beetje mis?";
+                    else qZone = "Welke afspraak vond je makkelijk om je aan te houden vandaag?";
+                    
+                    addBotMessage(`${getReaction(val)}<br><br>${qZone}`);
+                    currentState = STATES.Q_ZONE_AFSPRAKEN_OPEN;
+                    break;
+
+                case STATES.Q_ZONE_AFSPRAKEN_OPEN:
+                    reflectieData.zoneAfsprakenOpen = text;
+                    addBotMessage(`Duidelijk!<br><br>Hoeveel sterren heb je vandaag behaald tijdens de les?`);
+                    currentState = STATES.Q_RESULTAAT;
+                    setTimeout(() => showStarInput(), 500);
+                    break;
+
+                case STATES.Q_RESULTAAT:
+                    let starText = val === 1 ? "1 ster" : `${val} sterren`;
+                    reflectieData.resultaat = starText;
+                    
+                    let starReaction = "";
+                    let qSter = "";
+                    if (val === 1) {
+                        starReaction = "Je hebt 1 ster gehaald. Dat kan gebeuren, leren gaat met vallen en opstaan! 🌱";
+                        qSter = "Wat zou je de volgende keer anders kunnen doen om meer sterren te halen?";
+                    } else if (val === 2) {
+                        starReaction = "Je hebt 2 sterren gehaald. Goed geoefend! 👍";
+                        qSter = "Wat zou je de volgende keer anders kunnen doen om 3 of meer sterren te halen?";
+                    } else if (val === 3) {
+                        starReaction = "Je hebt 3 sterren gehaald. Keurig! ⭐";
+                        qSter = "Wat ging er al goed waardoor je deze sterren hebt gehaald?";
+                    } else if (val === 4) {
+                        starReaction = "Je hebt 4 sterren gehaald. Heel knap! 🚀";
+                        qSter = "Wat was jouw succes-recept voor zoveel sterren?";
+                    } else {
+                        starReaction = "Wow, 5 sterren! Fantastisch gedaan! 🌟";
+                        qSter = "Wat was jouw succes-recept voor het halen van alle sterren?";
+                    }
+
+                    addBotMessage(`${starReaction}<br><br>${qSter}`);
+                    currentState = STATES.Q_RESULTAAT_OPEN;
+                    break;
+
+                case STATES.Q_RESULTAAT_OPEN:
+                    reflectieData.resultaatOpen = text;
+                    addBotMessage(`Top.<br><br>Tot slot: Weet je voor jezelf al duidelijk wat je de volgende rekenles hetzelfde gaat doen of juist gaat verbeteren?`);
+                    currentState = STATES.Q_VOLGENDE_KEER;
+                    setTimeout(() => showSmileyInput(), 500);
+                    break;
+
+                case STATES.Q_VOLGENDE_KEER:
+                    reflectieData.volgendeKeer = getSmileyText(val);
+                    let qVolgende = "";
+                    if (val === 1) qVolgende = "Waar twijfel je nog over voor de volgende les?";
+                    else if (val === 2) qVolgende = "Welk klein dingetje ga je proberen te verbeteren?";
+                    else qVolgende = "Vertel eens, wat is jouw duidelijke plan voor de volgende keer?";
+                    
+                    addBotMessage(`${getReaction(val)}<br><br>${qVolgende}`);
+                    currentState = STATES.Q_VOLGENDE_KEER_OPEN;
+                    break;
+
+                case STATES.Q_VOLGENDE_KEER_OPEN:
+                    reflectieData.volgendeKeerOpen = text;
+                    addBotMessage("Dat is een heel mooi actiepunt! 🌟<br><br>We zijn helemaal klaar. Klik op de groene knop **'Afronden 🏁'** rechtsboven om je samenvatting te maken.");
+                    btnFinish.classList.remove('hidden');
+                    currentState = STATES.FINISHED;
+                    
+                    // Schakel input definitief uit
+                    chatInput.disabled = true;
+                    chatInput.placeholder = "Gesprek afgerond.";
+                    document.getElementById('btn-send').disabled = true;
+                    document.getElementById('btn-send').classList.add('opacity-50');
+                    break;
+
+                case STATES.FINISHED:
+                    // Klaar.
+                    break;
+            }
+        }
+
+        // --- Hulpfuncties ---
+
+        // Functie voor de smiley-keuze in het chatvenster
+        function showSmileyInput() {
+            // Blokkeer tekst input tijdens smiley vragen
+            chatInput.disabled = true;
+            chatInput.placeholder = "Kies een smiley in de chat ☝️";
+            const btnSend = document.getElementById('btn-send');
+            btnSend.disabled = true;
+            btnSend.classList.add('opacity-50');
+
+            const msgDiv = document.createElement('div');
+            msgDiv.className = "message-anim flex justify-center w-full my-4";
+            
+            const container = document.createElement('div');
+            container.className = "bg-white px-8 py-4 rounded-3xl shadow-sm border border-slate-200 flex gap-4";
+            
+            let selectedVal = 0;
+            for(let i=1; i<=3; i++) {
+                const btn = document.createElement('button');
+                btn.innerHTML = '😊';
+                btn.className = "text-5xl opacity-30 transition-all duration-200 transform hover:scale-110 focus:outline-none";
+                
+                // Hover effect: highlight tot en met de actieve smiley
+                btn.onmouseover = () => {
+                    if (selectedVal > 0) return;
+                    Array.from(container.children).forEach((child, idx) => {
+                        child.style.opacity = idx < i ? '1' : '0.3';
+                    });
+                };
+                
+                // Reset als de muis weggaat
+                btn.onmouseout = () => {
+                    if (selectedVal > 0) return;
+                    Array.from(container.children).forEach((child) => {
+                        child.style.opacity = '0.3';
+                    });
+                };
+                
+                // Klik actie (keuze maken)
+                btn.onclick = () => {
+                    if (selectedVal > 0) return; // Zorg dat ze maar 1x kunnen klikken
+                    selectedVal = i;
+                    
+                    // Zet de smileys visueel vast
+                    Array.from(container.children).forEach((child, idx) => {
+                        child.style.opacity = idx < i ? '1' : '0.3';
+                        child.style.transform = idx < i ? 'scale(1.1)' : 'scale(1)';
+                        child.style.cursor = 'default';
+                        child.disabled = true;
+                    });
+
+                    // Vertaal naar tekst voor in de chat (zichtbaar voor de gebruiker)
+                    let answerText = "";
+                    if (i === 1) answerText = "1 smiley";
+                    if (i === 2) answerText = "2 smileys";
+                    if (i === 3) answerText = "3 smileys";
+
+                    setTimeout(() => {
+                        // Verberg de keuzebalk
+                        msgDiv.style.display = 'none';
+                        
+                        // Toon de keuze alsof de gebruiker het getypt heeft
+                        addUserMessage(answerText);
+                        
+                        // Tekstveld weer inschakelen voor de open vervolgvraag
+                        chatInput.disabled = false;
+                        chatInput.placeholder = "Typ hier je antwoord...";
+                        const btnSend = document.getElementById('btn-send');
+                        btnSend.disabled = false;
+                        btnSend.classList.remove('opacity-50');
+                        chatInput.focus();
+                        
+                        // Verwerk de logica
+                        showTyping();
+                        setTimeout(() => {
+                            removeTyping();
+                            processUserInput(i.toString()); 
+                        }, 800 + Math.random() * 500);
+
+                    }, 600); // Wacht even zodat het kind ziet wat het heeft aangeklikt
+                };
+                container.appendChild(btn);
+            }
+            msgDiv.appendChild(container);
+            chatWindow.appendChild(msgDiv);
+            scrollToBottom();
+        }
+
+        // Functie voor de sterren-keuze (1 t/m 5)
+        function showStarInput() {
+            chatInput.disabled = true;
+            chatInput.placeholder = "Kies het aantal sterren ☝️";
+            const btnSend = document.getElementById('btn-send');
+            btnSend.disabled = true;
+            btnSend.classList.add('opacity-50');
+
+            const msgDiv = document.createElement('div');
+            msgDiv.className = "message-anim flex justify-center w-full my-4";
+            
+            const container = document.createElement('div');
+            container.className = "bg-white px-6 py-4 rounded-3xl shadow-sm border border-slate-200 flex gap-2 sm:gap-4 items-center";
+            
+            let selectedVal = 0;
+            for(let i=1; i<=5; i++) {
+                const btn = document.createElement('button');
+                btn.innerHTML = `<div class="text-3xl sm:text-4xl mb-1">⭐</div><div class="text-sm font-bold text-slate-500">${i}</div>`;
+                btn.className = "flex flex-col items-center opacity-40 grayscale transition-all duration-200 transform hover:scale-110 focus:outline-none";
+                
+                // Hover effect: highlight tot en met de actieve ster
+                btn.onmouseover = () => {
+                    if (selectedVal > 0) return;
+                    Array.from(container.children).forEach((child, idx) => {
+                        child.style.opacity = idx < i ? '1' : '0.4';
+                        child.style.filter = idx < i ? 'grayscale(0)' : 'grayscale(100%)';
+                    });
+                };
+                
+                // Reset als de muis weggaat
+                btn.onmouseout = () => {
+                    if (selectedVal > 0) return;
+                    Array.from(container.children).forEach((child) => {
+                        child.style.opacity = '0.4';
+                        child.style.filter = 'grayscale(100%)';
+                    });
+                };
+                
+                // Klik actie (keuze maken)
+                btn.onclick = () => {
+                    if (selectedVal > 0) return; // Zorg dat ze maar 1x kunnen klikken
+                    selectedVal = i;
+                    
+                    // Zet de sterren visueel vast
+                    Array.from(container.children).forEach((child, idx) => {
+                        child.style.opacity = idx < i ? '1' : '0.4';
+                        child.style.filter = idx < i ? 'grayscale(0)' : 'grayscale(100%)';
+                        child.style.transform = idx < i ? 'scale(1.1)' : 'scale(1)';
+                        child.style.cursor = 'default';
+                        child.disabled = true;
+                    });
+
+                    let answerText = i === 1 ? "1 ster" : `${i} sterren`;
+
+                    setTimeout(() => {
+                        msgDiv.style.display = 'none';
+                        addUserMessage(answerText);
+                        
+                        // Tekstveld weer inschakelen voor de open vervolgvraag
+                        chatInput.disabled = false;
+                        chatInput.placeholder = "Typ hier je antwoord...";
+                        const btnSend = document.getElementById('btn-send');
+                        btnSend.disabled = false;
+                        btnSend.classList.remove('opacity-50');
+                        chatInput.focus();
+
+                        showTyping();
+                        setTimeout(() => {
+                            removeTyping();
+                            processUserInput(i.toString()); 
+                        }, 800 + Math.random() * 500);
+
+                    }, 600);
+                };
+                container.appendChild(btn);
+            }
+            msgDiv.appendChild(container);
+            chatWindow.appendChild(msgDiv);
+            scrollToBottom();
+        }
+
+        function addUserMessage(text) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = "message-anim flex justify-end";
+            msgDiv.innerHTML = `
+                <div class="bg-indigo-100 text-indigo-900 px-5 py-3 rounded-2xl rounded-tr-sm max-w-[85%] shadow-sm border border-indigo-200">
+                    ${escapeHTML(text)}
+                </div>
+            `;
+            chatWindow.appendChild(msgDiv);
+            scrollToBottom();
+        }
+
+        function addBotMessage(htmlText) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = "message-anim flex justify-start gap-3";
+            msgDiv.innerHTML = `
+                <div class="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center flex-shrink-0 mt-1 shadow-md text-sm">
+                    😊
+                </div>
+                <div class="bg-white text-slate-700 px-5 py-3 rounded-2xl rounded-tl-sm max-w-[85%] shadow-sm border border-slate-200 leading-relaxed">
+                    ${htmlText}
+                </div>
+            `;
+            chatWindow.appendChild(msgDiv);
+            scrollToBottom();
+        }
+
+        function showTyping() {
+            const msgDiv = document.createElement('div');
+            msgDiv.id = "typing-indicator";
+            msgDiv.className = "message-anim flex justify-start gap-3";
+            msgDiv.innerHTML = `
+                <div class="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center flex-shrink-0 mt-1 shadow-md text-sm">
+                    😊
+                </div>
+                <div class="bg-white px-5 py-4 rounded-2xl rounded-tl-sm shadow-sm border border-slate-200 flex gap-1 items-center h-[46px]">
+                    <div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div>
+                    <div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div>
+                    <div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div>
+                </div>
+            `;
+            chatWindow.appendChild(msgDiv);
+            scrollToBottom();
+        }
+
+        function removeTyping() {
+            const indicator = document.getElementById('typing-indicator');
+            if (indicator) indicator.remove();
+        }
+
+        function scrollToBottom() {
+            chatWindow.scrollTo({
+                top: chatWindow.scrollHeight,
+                behavior: 'smooth'
+            });
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, 
+                tag => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    "'": '&#39;',
+                    '"': '&quot;'
+                }[tag] || tag)
+            );
+        }
+
+        function showToast(isError = false) {
+            if (isError) {
+                toast.classList.remove('bg-emerald-600');
+                toast.classList.add('bg-red-600');
+                toast.innerText = "Kopiëren mislukt. Selecteer de tekst handmatig.";
+            } else {
+                toast.classList.remove('bg-red-600');
+                toast.classList.add('bg-emerald-600');
+                toast.innerText = "Gekopieerd naar klembord!";
+            }
+            
+            toast.classList.remove('opacity-0');
+            toast.classList.add('opacity-100');
+            
+            setTimeout(() => {
+                toast.classList.remove('opacity-100');
+                toast.classList.add('opacity-0');
+            }, 3000);
+        }
+
+        // --- Afronden en Samenvatting Maken ---
+
+        function finishChat() {
+            btnFinish.classList.add('hidden');
+            
+            const opties = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            const datumString = new Date().toLocaleDateString('nl-NL', opties);
+            const opgemaakteDatum = datumString.charAt(0).toUpperCase() + datumString.slice(1);
+            
+            const plainTextSummary = 
+`--- REFLECTIE REKENLES ---
+Datum: ${opgemaakteDatum}
+Groep: ${reflectieData.groep}
+Doel: ${reflectieData.blokDoel}
+
+VOORBEREIDING
+- Doel duidelijk vooraf: ${reflectieData.doelDuidelijk}
+  > ${reflectieData.doelDuidelijkOpen}
+- Strategie bedacht: ${reflectieData.strategie}
+  > ${reflectieData.strategieOpen}
+
+TIJDENS DE LES
+- Maken van de sommen: ${reflectieData.sommenMaken}
+  > ${reflectieData.sommenMakenOpen}
+- Hulp vragen / Jezelf redden: ${reflectieData.hulpVragen}
+  > ${reflectieData.hulpVragenOpen}
+
+AFSPRAKEN & RESULTAAT
+- Aan zone-afspraken gehouden: ${reflectieData.zoneAfspraken}
+  > ${reflectieData.zoneAfsprakenOpen}
+- Behaalde sterren: ${reflectieData.resultaat}
+  > ${reflectieData.resultaatOpen}
+
+VOOR DE VOLGENDE KEER
+- Plan is duidelijk: ${reflectieData.volgendeKeer}
+  > ${reflectieData.volgendeKeerOpen}
+--------------------------`;
+
+            const htmlSummary = `
+                <h3 class="font-bold text-lg mb-2 text-indigo-700 border-b pb-1">Jouw Reflectie Overzicht</h3>
+                <p class="mb-1 text-sm text-slate-500 font-medium">📅 ${opgemaakteDatum} | Groep ${escapeHTML(reflectieData.groep)}</p>
+                <p class="mb-3"><strong>Doel:</strong> ${escapeHTML(reflectieData.blokDoel)}</p>
+                
+                <p class="mt-3 font-semibold text-slate-800">🎯 Voorbereiding</p>
+                <p class="text-slate-600 pl-4 border-l-2 border-indigo-300 ml-1 mb-0"><span class="font-medium">Doel duidelijk vooraf:</span> ${escapeHTML(reflectieData.doelDuidelijk)}</p>
+                <p class="text-slate-500 italic text-sm pl-4 border-l-2 border-indigo-300 ml-1 mb-2">↳ "${escapeHTML(reflectieData.doelDuidelijkOpen)}"</p>
+                <p class="text-slate-600 pl-4 border-l-2 border-indigo-300 ml-1 mb-0"><span class="font-medium">Strategie bedacht:</span> ${escapeHTML(reflectieData.strategie)}</p>
+                <p class="text-slate-500 italic text-sm pl-4 border-l-2 border-indigo-300 ml-1 mb-2">↳ "${escapeHTML(reflectieData.strategieOpen)}"</p>
+                
+                <p class="mt-3 font-semibold text-slate-800">🔍 Tijdens de les</p>
+                <p class="text-slate-600 pl-4 border-l-2 border-indigo-300 ml-1 mb-0"><span class="font-medium">Maken van de sommen:</span> ${escapeHTML(reflectieData.sommenMaken)}</p>
+                <p class="text-slate-500 italic text-sm pl-4 border-l-2 border-indigo-300 ml-1 mb-2">↳ "${escapeHTML(reflectieData.sommenMakenOpen)}"</p>
+                <p class="text-slate-600 pl-4 border-l-2 border-indigo-300 ml-1 mb-0"><span class="font-medium">Jezelf redden / Hulp vragen:</span> ${escapeHTML(reflectieData.hulpVragen)}</p>
+                <p class="text-slate-500 italic text-sm pl-4 border-l-2 border-indigo-300 ml-1 mb-2">↳ "${escapeHTML(reflectieData.hulpVragenOpen)}"</p>
+
+                <p class="mt-3 font-semibold text-slate-800">✅ Afspraken & Resultaat</p>
+                <p class="text-slate-600 pl-4 border-l-2 border-indigo-300 ml-1 mb-0"><span class="font-medium">Aan zone-afspraken gehouden:</span> ${escapeHTML(reflectieData.zoneAfspraken)}</p>
+                <p class="text-slate-500 italic text-sm pl-4 border-l-2 border-indigo-300 ml-1 mb-2">↳ "${escapeHTML(reflectieData.zoneAfsprakenOpen)}"</p>
+                <p class="text-slate-600 pl-4 border-l-2 border-indigo-300 ml-1 mb-0"><span class="font-medium">Behaalde sterren:</span> ${escapeHTML(reflectieData.resultaat)}</p>
+                <p class="text-slate-500 italic text-sm pl-4 border-l-2 border-indigo-300 ml-1 mb-2">↳ "${escapeHTML(reflectieData.resultaatOpen)}"</p>
+
+                <p class="mt-3 font-semibold text-slate-800">🚀 Voor de volgende keer</p>
+                <p class="text-slate-600 pl-4 border-l-2 border-indigo-300 ml-1 mb-0"><span class="font-medium">Plan is duidelijk:</span> ${escapeHTML(reflectieData.volgendeKeer)}</p>
+                <p class="text-slate-500 italic text-sm pl-4 border-l-2 border-indigo-300 ml-1 mb-4">↳ "${escapeHTML(reflectieData.volgendeKeerOpen)}"</p>
+                
+                <button onclick='copyToClipboard(${JSON.stringify(plainTextSummary)})' class="w-full bg-indigo-100 hover:bg-indigo-200 text-indigo-700 font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                    </svg>
+                    Kopieer Samenvatting
+                </button>
+            `;
+
+            const msgDiv = document.createElement('div');
+            msgDiv.className = "message-anim w-full max-w-md mx-auto my-4";
+            msgDiv.innerHTML = `
+                <div class="bg-yellow-50 px-6 py-5 rounded-2xl shadow-md border border-yellow-200">
+                    ${htmlSummary}
+                </div>
+            `;
+            chatWindow.appendChild(msgDiv);
+            scrollToBottom();
+        }
+
+        function copyToClipboard(text) {
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            
+            textArea.style.position = "fixed";
+            textArea.style.top = "-999px";
+            textArea.style.left = "-999px";
+            
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            
+            try {
+                const successful = document.execCommand('copy');
+                if(successful) {
+                    showToast(false); 
+                } else {
+                    showToast(true); 
+                }
+            } catch (err) {
+                console.error('Kon niet kopiëren', err);
+                showToast(true); 
+            }
+            
+            document.body.removeChild(textArea);
+        }
+    </script>
+</body>
+</html>
